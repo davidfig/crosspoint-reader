@@ -728,6 +728,7 @@ The list menu remembers the selected entry while the book stays open. If that en
 Available options include:
 
 - **Select Chapter** – Open the table of contents to jump to a specific chapter (see [Chapter Selection](#51-chapter-selection) below).
+- **Go to Furthest Read** – Return to where you were reading, shown with its percentage. It appears after you jump elsewhere, for example to a footnote, a link, another chapter or a percentage. Only page turns move your reading place, so reading a footnote or a page you jumped to by mistake does not lose it. The reader remembers two places: if you jump somewhere and keep reading there, the menu offers the other place, which can be a footnote you read earlier.
 - **Links and Footnotes** – Select an internal link on the current page. This option appears when the page contains links.
 - **Look Up** – Select a word on the current page and show its dictionary definition (see [docs/dictionary.md](docs/dictionary.md)). Requires a dictionary to be selected in **Settings → Reader → Dictionary**.
 - **Bluetooth Page Turner** – Toggle Bluetooth for the saved remote. This entry appears after pairing a remote in **Settings → Connectivity → Bluetooth Page Turner** and disappears if that selected remote is forgotten.
@@ -740,7 +741,7 @@ Available options include:
 - **Show page as QR** – Display a QR code encoding the current reading position.
 - **Go Home** – Close the book and return to the Home screen.
 - **Sync Progress** – Push or pull reading progress with a KOReader sync server (see [KOReader Sync Quick Setup](#367-koreader-sync-quick-setup)). This entry appears when sync credentials are saved or an enabled plugin subscribes to device events. Without sync credentials, it connects to Wi-Fi to send queued plugin events.
-- **Delete Book Cache** – Clear the cached layout data for the current book, forcing a re-index on next open.
+- **Delete Book Cache** – Clear the cached layout data for the current book, forcing a re-index on next open. It also clears the places used by **Go to Furthest Read**.
 
 Press **Back** at any time to close the menu and return to your current page.
 
