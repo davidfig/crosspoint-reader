@@ -1,8 +1,10 @@
 #include "BootActivity.h"
 
 #include <GfxRenderer.h>
+#include <HalDisplay.h>
 #include <I18n.h>
 
+#include "CrossPointSettings.h"
 #include "fontIds.h"
 #include "images/Logo120.h"
 
@@ -11,6 +13,10 @@ void BootActivity::onEnter() {
 
   const auto pageWidth = renderer.getScreenWidth();
   const auto pageHeight = renderer.getScreenHeight();
+
+  // Drawn from onEnter, outside ActivityManager's per-render polarity, so
+  // apply night mode here.
+  display.setInverted(SETTINGS.screenInverted != 0);
 
   renderer.clearScreen();
   renderer.drawImage(Logo120, (pageWidth - 120) / 2, (pageHeight - 120) / 2, 120, 120);

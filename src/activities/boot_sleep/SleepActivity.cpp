@@ -745,17 +745,14 @@ void SleepActivity::onEnter() {
     return renderLastScreenSleepScreen();
   }
 
+  // This activity draws directly from onEnter (outside ActivityManager's
+  // per-render polarity resolution), so it sets polarity itself.
   const bool frameWasInverted = display.isInverted();
-
-  // The remaining sleep screens draw fresh content in normal polarity. This
-  // activity draws directly from onEnter (outside ActivityManager's
-  // per-render polarity resolution), so clear any inversion left over from a
-  // night-mode reader render.
-  display.setInverted(false);
-
   const uint8_t sleepScreen = SETTINGS.sleepScreen;
+
   if (sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::TRANSPARENT_CUSTOM ||
       sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::COVER_TRANSPARENT) {
+    display.setInverted(false);
     // Transparent mode retains the current framebuffer. Materialize any
     // output-level inversion first so the retained content keeps its visible
     // polarity after the display driver returns to normal.
@@ -774,7 +771,8 @@ void SleepActivity::onEnter() {
     return renderTransparentCustomSleepScreen();
   }
 
-  // Show popup with reader orientation only when going to sleep from reader
+  // Show popup with reader orientation only when going to sleep from reader.
+  // It keeps the current polarity, so a night-mode page does not flash white.
   if (APP_STATE.lastSleepFromReader) {
     ReaderUtils::applyOrientation(renderer, SETTINGS.orientation);
     GUI.drawPopup(renderer, tr(STR_ENTERING_SLEEP));
@@ -782,6 +780,11 @@ void SleepActivity::onEnter() {
   } else {
     GUI.drawPopup(renderer, tr(STR_ENTERING_SLEEP));
   }
+
+  // Only the Dark screen keeps night polarity. The panel shows the dark popup
+  // until the next refresh; image screens make that refresh a dark clean.
+  nightClean = frameWasInverted;
+  if (sleepScreen != CrossPointSettings::SLEEP_SCREEN_MODE::DARK) display.setInverted(false);
 
   switch (SETTINGS.sleepScreen) {
     case (CrossPointSettings::SLEEP_SCREEN_MODE::BLANK):
@@ -882,8 +885,9 @@ void SleepActivity::renderDefaultSleepScreen() const {
   renderer.drawCenteredText(UI_10_FONT_ID, pageHeight / 2 + 70, tr(STR_CROSSPOINT), true, EpdFontFamily::BOLD);
   renderer.drawCenteredText(SMALL_FONT_ID, pageHeight / 2 + 95, tr(STR_SLEEPING));
 
-  // Make sleep screen dark unless light is selected in settings
-  if (SETTINGS.sleepScreen != CrossPointSettings::SLEEP_SCREEN_MODE::LIGHT) {
+  // Make sleep screen dark unless light is selected in settings. Night
+  // polarity already makes it dark on output.
+  if (SETTINGS.sleepScreen != CrossPointSettings::SLEEP_SCREEN_MODE::LIGHT && !display.isInverted()) {
     renderer.invertScreen();
   }
 
@@ -902,9 +906,12 @@ void SleepActivity::renderBitmapSleepScreen(const Bitmap& bitmap, const bool pre
   LOG_DBG("SLP", "bitmap %d x %d, screen %d x %d", bitmap.getWidth(), bitmap.getHeight(), pageWidth, pageHeight);
   LOG_DBG("SLP", "drawing to %d x %d", x, y);
   if (!preserveBackground) {
-    // Keep the popup visible through cover generation, then clean to white to prevent ghosting.
+    // Keep the popup visible through cover generation, then clean to prevent
+    // ghosting. After a night-mode page the clean stays dark.
     if (SETTINGS.sleepScreen != CrossPointSettings::SLEEP_SCREEN_MODE::COVER_TRANSPARENT) {
+      display.setInverted(nightClean);
       renderBlankSleepScreen();
+      display.setInverted(false);
     }
     renderer.clearScreen();
   }
