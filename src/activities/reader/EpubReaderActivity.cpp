@@ -2281,6 +2281,7 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
   const bool manualRefreshPending = forcedRefreshPending;
   forcedRefreshPending = false;
   const bool cleanImageBasePending = manualRefreshPending || pagesUntilFullRefresh <= 1;
+  const int pagesBeforeDisplay = pagesUntilFullRefresh;
   const bool needsTextGrayscale = SETTINGS.textAntiAliasing;
   const bool needsAnyGrayscale = needsTextGrayscale || pageHasImages;
   const bool absoluteImageGrayscale =
@@ -2357,6 +2358,16 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
     }
   } else {
     ReaderUtils::displayWithRefreshCycle(renderer, pagesUntilFullRefresh);
+  }
+  // The page countdown makes the clean due only on a chapter's last page, so it
+  // runs on the next chapter's first page; after one more Refresh Frequency of
+  // pages it runs anyway. Popups and images set the counter themselves.
+  if (manualRefreshPending || pagesBeforeDisplay <= 1) {
+    cleanWaitedPages = 0;
+  } else if (pagesBeforeDisplay == 2 && pagesUntilFullRefresh == 1 && !pageHasImages &&
+             section->currentPage + 1 < section->pageCount && cleanWaitedPages < SETTINGS.getRefreshFrequency()) {
+    pagesUntilFullRefresh = 2;
+    cleanWaitedPages++;
   }
   const auto tDisplay = millis();
 
