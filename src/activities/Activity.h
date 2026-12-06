@@ -32,6 +32,8 @@ class Activity {
   virtual void onExit();
   // Last chance to queue activity-owned state before sleep events are drained.
   virtual void prepareForSleep() {}
+  // A screen pushed over this one closed; this one is shown again.
+  virtual void onScreenAboveClosed() {}
   virtual void loop() {}
 
   virtual void render(RenderLock&&) {}

@@ -76,10 +76,14 @@ class ReaderActivity : public Activity {
 
   static std::unique_ptr<ReaderActivity> create(GfxRenderer& renderer, MappedInputManager& mappedInput,
                                                 std::string path, bool allowFastInitialRefresh);
+  // X4 panels clean on the first non-reading frame after an anti-aliased page.
+  // True where screens over the book (menu, footnotes, dictionary) skip that clean.
+  static bool screensOverBookSkipClean();
 
   void onEnter() override;
   void onExit() override;
   void prepareForSleep() override;
+  void onScreenAboveClosed() override;
   void loop() override;
   void render(RenderLock&& lock) override;
 

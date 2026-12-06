@@ -88,8 +88,12 @@ void ActivityManager::renderTaskLoop() {
       // Night mode is a global output polarity applied to every activity.
       // The boot and sleep screens draw from onEnter and set it themselves.
       display.setInverted(SETTINGS.screenInverted != 0);
+      // On X4 panels, screens over a book (reader menu, footnotes, dictionary)
+      // count as reading, so opening one does not run the clean refresh.
+      display.setReaderRefresh(ReaderActivity::screensOverBookSkipClean() && isReaderActivity());
       const uint32_t renderingVisit = screenVisit;
       currentActivity->render(std::move(lock));
+      display.setReaderRefresh(false);
       paintedVisit.store(renderingVisit, std::memory_order_release);
     }
     // Notify any task blocked in requestUpdateAndWait() that the render is done.
@@ -196,6 +200,7 @@ void ActivityManager::loop() {
         currentActivity = std::move(stackActivities.back());
         stackActivities.pop_back();
         LOG_DBG("ACT", "Popped from activity stack, new size = %zu", stackActivities.size());
+        currentActivity->onScreenAboveClosed();
         // Handle result if necessary
         if (currentActivity->resultHandler) {
           LOG_DBG("ACT", "Handling result for popped activity");
@@ -389,8 +394,11 @@ void ActivityManager::goHome(HomeMenuItem initialMenuItem, bool cleanInitialRefr
     }
   }
   // EEGO A4: after a gray reader page, a fast refresh leaves the page ghosting
-  // in Home's dithered areas.
-  if (BoardConfig::isEegoA4() && isReaderActivity()) cleanInitialRefresh = true;
+  // in Home's dithered areas. X4 panels: a screen over the book skipped the
+  // clean, so Home runs it.
+  if ((BoardConfig::isEegoA4() || ReaderActivity::screensOverBookSkipClean()) && isReaderActivity()) {
+    cleanInitialRefresh = true;
+  }
   replaceActivity(std::make_unique<HomeActivity>(renderer, mappedInput, initialMenuItem, cleanInitialRefresh));
 }
 void ActivityManager::goToCrashReport() { replaceActivity(std::make_unique<CrashActivity>(renderer, mappedInput)); }
