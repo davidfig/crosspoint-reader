@@ -1,5 +1,6 @@
 #include "ReaderActivity.h"
 
+#include <BoardConfig.h>
 #include <FontCacheManager.h>
 #include <FsHelpers.h>
 #include <HalStorage.h>
@@ -51,6 +52,18 @@ std::unique_ptr<ReaderActivity> ReaderActivity::create(GfxRenderer& renderer, Ma
 void ReaderActivity::applyInitialOrientation() { ReaderUtils::applyOrientation(renderer, SETTINGS.orientation); }
 
 void ReaderActivity::disableFastInitialRefresh() { pagesUntilFullRefresh = 0; }
+
+bool ReaderActivity::screensOverBookSkipClean() {
+  return SETTINGS.textAntiAliasing && (BoardConfig::isX4Pro() || BoardConfig::isX4Classic());
+}
+
+// Without the clean, a screen closed over the book leaves some ghosting, so it
+// counts as several page turns. At least 2 stay, so the clean lands on a page turn.
+void ReaderActivity::onScreenAboveClosed() {
+  constexpr int kPagesPerScreen = 5;
+  if (!screensOverBookSkipClean()) return;
+  if (pagesUntilFullRefresh > 2) pagesUntilFullRefresh = std::max(2, pagesUntilFullRefresh - kPagesPerScreen);
+}
 
 void ReaderActivity::notePageTurn(const bool forward, const bool succeeded) {
   RenderLock lock(*this);
