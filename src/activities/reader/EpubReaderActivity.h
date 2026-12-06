@@ -19,6 +19,7 @@
 #include "ProgressMapper.h"
 #include "ReaderActivity.h"
 #include "ReaderToolbarUi.h"
+#include "ReadingPlaces.h"
 #include "components/OptionPopup.h"
 
 class EpubReaderActivity final : public ReaderActivity {
@@ -134,6 +135,19 @@ class EpubReaderActivity final : public ReaderActivity {
   // still returns to where a followed link was tapped.
   void saveLinkStack() const;
   void loadLinkStack();
+
+  // "Go to Furthest Read" (ReadingPlaces.h). The loop task records a forward
+  // turn; the next render applies it once the landing page is known. Saved to
+  // places.bin when the reader closes, like links.bin.
+  reading_places::Places readingPlaces;
+  std::optional<reading_places::Position> pendingTurnFrom;  // page a forward turn left
+  std::optional<reading_places::Position> returnPlace;      // what the menu offers
+  // Menu value without the render lock; -1 hides the menu item.
+  std::atomic<int16_t> returnPlacePercent{-1};
+  reading_places::Encoded savedReadingPlaces;  // as last read from or written to places.bin
+  void loadReadingPlaces();
+  void updateReadingPlaces(const std::optional<reading_places::Position>& turnFrom);
+  void saveReadingPlaces();
 
   uint16_t buildViewportWidth = 0;
   uint16_t buildViewportHeight = 0;

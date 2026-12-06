@@ -5,6 +5,8 @@
 #include <HalFrontlight.h>
 #include <I18n.h>
 
+#include <cstdio>
+
 #include "CrossPointSettings.h"
 #include "KOReaderCredentialStore.h"
 #include "MappedInputManager.h"
@@ -19,7 +21,8 @@ EpubReaderMenuActivity::EpubReaderMenuActivity(GfxRenderer& renderer, MappedInpu
                                                const std::string& title, const int currentPage, const int totalPages,
                                                const int bookProgressPercent, const uint8_t currentOrientation,
                                                const bool hasFootnotes, const bool hasBookmarks,
-                                               const bool hasClippings, MenuAction& selectedAction)
+                                               const bool hasClippings, const int furthestReadPercent,
+                                               MenuAction& selectedAction)
     : UiListActivity("EpubReaderMenu", renderer, mappedInput),
       selectedAction(selectedAction),
       title(title),
@@ -27,7 +30,10 @@ EpubReaderMenuActivity::EpubReaderMenuActivity(GfxRenderer& renderer, MappedInpu
       currentPage(currentPage),
       totalPages(totalPages),
       bookProgressPercent(bookProgressPercent) {
-  buildMenuItems(menuItems, hasFootnotes, hasBookmarks, hasClippings);
+  if (furthestReadPercent >= 0) {
+    snprintf(furthestReadValue, sizeof(furthestReadValue), "%d%%", furthestReadPercent);
+  }
+  buildMenuItems(menuItems, hasFootnotes, hasBookmarks, hasClippings, furthestReadPercent >= 0);
   buildMenuRowItems();
 }
 
@@ -49,7 +55,7 @@ void EpubReaderMenuActivity::onExit() {
   UiListActivity::onExit();
 }
 
-// Populates menuRowItems's labels/actionValue from menuItems. Called once
+// Populates menuRowItems's labels, actionValue and fixed values from menuItems. Called once
 // here since menuItems (and thus which rows exist) never changes after
 // construction; buildScreen() only touches the two rows with a live value.
 void EpubReaderMenuActivity::buildMenuRowItems() {
@@ -57,15 +63,20 @@ void EpubReaderMenuActivity::buildMenuRowItems() {
     fui::ListItem item;
     item.label = I18N.get(menuItems[i].labelId);
     item.actionValue = static_cast<int16_t>(i);
+    if (menuItems[i].action == MenuAction::GO_TO_FURTHEST_READ) item.value = furthestReadValue;
     menuRowItems[i] = item;
   }
 }
 
 void EpubReaderMenuActivity::buildMenuItems(std::vector<MenuItem>& items, const bool hasFootnotes,
-                                            const bool hasBookmarks, const bool hasClippings) {
+                                            const bool hasBookmarks, const bool hasClippings,
+                                            const bool hasFurthestRead) {
   items.clear();
   items.reserve(MAX_MENU_ITEMS);
   items.push_back({MenuAction::SELECT_CHAPTER, StrId::STR_SELECT_CHAPTER});
+  if (hasFurthestRead) {
+    items.push_back({MenuAction::GO_TO_FURTHEST_READ, StrId::STR_GO_TO_FURTHEST_READ});
+  }
   if (hasFootnotes) {
     items.push_back({MenuAction::FOOTNOTES, StrId::STR_FOOTNOTES});
   }

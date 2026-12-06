@@ -24,6 +24,7 @@
 #include <functional>
 #include <iterator>
 #include <limits>
+#include <utility>
 
 #include "../../util/BookmarkFile.h"
 #include "BookFontSystem.h"
@@ -249,6 +250,7 @@ EpubReaderActivity::~EpubReaderActivity() {
   if (radioReleasedForBuild.load()) bleturner::afterPaint();
 
   if (footnoteDepth > 0 && epub) saveLinkStack();
+  if (epub) saveReadingPlaces();
 
   section.reset();
   CLIPPINGS.unload();
@@ -342,6 +344,7 @@ bool EpubReaderActivity::loadBook() {
   }
 
   loadLinkStack();
+  loadReadingPlaces();
   loadCachedBookmarks();
   if (!CLIPPINGS.loadForBook(epub->getPath(), epub->getTitle(), epub->getAuthor(), "epub")) {
     LOG_ERR("CLIP", "Failed to load clippings for %s", epub->getPath().c_str());
@@ -383,11 +386,12 @@ void EpubReaderActivity::openReaderMenu() {
   // pagination buffers; chapterPosition() covers that with the cached position.
   const ChapterPosition position = chapterPosition();
   const int bookProgressPercent = bookPercentFor(position);
+  const int furthestPercent = returnPlacePercent.load();
 
   startActivityForResult(std::make_unique<EpubReaderMenuActivity>(
                              renderer, mappedInput, epub->getTitle(), position.displayPage(), position.totalPages,
                              bookProgressPercent, SETTINGS.orientation, !currentPageFootnotes.empty(),
-                             !cachedBookmarks.empty(), CLIPPINGS.hasClippings(), selectedMenuAction),
+                             !cachedBookmarks.empty(), CLIPPINGS.hasClippings(), furthestPercent, selectedMenuAction),
                          [this](const ActivityResult& result) {
                            const auto& menu = std::get<MenuResult>(result.data);
 
@@ -661,6 +665,11 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
     const uint16_t startPage = static_cast<uint16_t>(pageNumber + clipping.startPageOffset);
     const uint16_t endPage = static_cast<uint16_t>(pageNumber + clipping.endPageOffset);
     if (section && currentSpineIndex == spineIndex && endPage < section->pageCount) {
+      RenderLock lock;
+      // Selecting onto a later page moves the reader on like a page turn.
+      if (endPage > section->currentPage && !pendingTurnFrom && currentPageVisibleOffset) {
+        pendingTurnFrom = reading_places::Position{static_cast<uint16_t>(currentSpineIndex), *currentPageVisibleOffset};
+      }
       section->currentPage = endPage;
       currentPageVisibleOffset = section->getVisibleTextOffsetForPage(endPage);
     }
@@ -1352,6 +1361,18 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction 
     case EpubReaderMenuActivity::MenuAction::FRONTLIGHT:
       // Handled in-place by EpubReaderMenuActivity using the live frontlight HAL.
       break;
+    case EpubReaderMenuActivity::MenuAction::GO_TO_FURTHEST_READ: {
+      ProgressChangeResult target;
+      {
+        RenderLock lock;
+        if (!returnPlace) break;
+        target.spineIndex = returnPlace->spineIndex;
+        target.hasVisibleTextOffset = true;
+        target.visibleTextOffset = returnPlace->textOffset;
+      }
+      applyProgressChange(target);
+      break;
+    }
     case EpubReaderMenuActivity::MenuAction::GO_TO_PERCENT: {
       const int initialPercent = bookPercentFor(chapterPosition());
       startActivityForResult(
@@ -1393,6 +1414,7 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction 
           uint16_t backupPage = section->currentPage;
           uint16_t backupPageCount = section->pageCount;
           section.reset();
+          readingPlaces = {};  // nothing for the destructor to write back
           epub->clearCache();
           epub->setupCacheDir();
           if (!saveProgress(backupSpine, backupPage, backupPageCount)) {
@@ -1502,8 +1524,9 @@ bool EpubReaderActivity::launchKOReaderSync() {
       GfxRenderer::FrameBufferLoan loan(renderer);
       localKoPos = ProgressMapper::toSavedProgress(epub, localPos);
     }
-    // The destructor can no longer save the back-stack once epub is gone.
+    // The destructor can no longer save the back-stack or places once epub is gone.
     if (footnoteDepth > 0) saveLinkStack();
+    saveReadingPlaces();
     rememberBookOnceRendered();
 #if CROSSPOINT_VECTOR_FONTS
     bookFontSystem.close();
@@ -1577,13 +1600,23 @@ bool EpubReaderActivity::pageTurn(bool isForwardTurn) {
     RenderLock lock;
     clearDeferredReposition();
   }
+  // Recorded under the same lock as the move, so a render never sees one without the other.
+  // Several turns before a render count as one turn from the first page.
+  const auto notePendingTurn = [this]() {
+    if (!pendingTurnFrom && currentPageVisibleOffset) {
+      pendingTurnFrom = reading_places::Position{static_cast<uint16_t>(currentSpineIndex), *currentPageVisibleOffset};
+    }
+  };
   if (isForwardTurn) {
     if (section->currentPage < section->pageCount - 1 || section->isBuilding()) {
+      RenderLock lock;
+      notePendingTurn();
       section->currentPage++;
       lastPageTurnTime = millis();
       return true;
     } else if (currentSpineIndex + 1 < epub->getSpineItemsCount()) {
       RenderLock lock;
+      notePendingTurn();
       nextPageNumber = 0;
       currentSpineIndex++;
       section.reset();
@@ -1751,6 +1784,9 @@ bool EpubReaderActivity::skipLoopDelay() {
 void EpubReaderActivity::renderBook() {
   currentPageLinks.clear();
   if (!epub) return;
+  // A turn counts only if this render shows its landing page; otherwise a later
+  // jump would be taken for one.
+  const auto turnFrom = std::exchange(pendingTurnFrom, std::nullopt);
   // A radio start in flight takes ~50 KB while the stack comes up: the page waits for it rather than
   // take the heap beside it (X3: abort() in a page restore at free 22,676 B). About 20 ms, once a visit.
   bleturner::settleStart();
@@ -2082,6 +2118,7 @@ void EpubReaderActivity::renderBook() {
     LOG_DBG("ERS", "Rendered page in %dms", millis() - start);
     lastRenderCompleteMs = millis();
     markPageRendered();
+    updateReadingPlaces(turnFrom);
   }
 
   const int estimatedTotalPages = section->estimatedTotalPages();
@@ -3307,7 +3344,7 @@ void EpubReaderActivity::applyReaderTextSettings() {
 void EpubReaderActivity::buildMoreActions() {
   using MA = EpubReaderMenuActivity::MenuAction;
   EpubReaderMenuActivity::buildMenuItems(moreItems, !currentPageFootnotes.empty(), !cachedBookmarks.empty(),
-                                         CLIPPINGS.hasClippings());
+                                         CLIPPINGS.hasClippings(), returnPlacePercent.load() >= 0);
   moreItems.erase(std::remove_if(moreItems.begin(), moreItems.end(),
                                  [](const auto& item) {
                                    return item.action == MA::SELECT_CHAPTER || item.action == MA::TEXT_SETTINGS;
@@ -3332,6 +3369,8 @@ std::string EpubReaderActivity::moreRowValue(int row) const {
       return (autoTurnOption == 0 || autoTurnOption >= static_cast<int>(std::size(PAGE_TURN_RATES)))
                  ? std::string(tr(STR_STATE_OFF))
                  : std::to_string(PAGE_TURN_RATES[autoTurnOption]);
+    case MA::GO_TO_FURTHEST_READ:
+      return std::to_string(returnPlacePercent.load()) + "%";
     default:
       return "";
   }
@@ -3519,6 +3558,55 @@ void EpubReaderActivity::loadLinkStack() {
   // Consumed once: a later exit rewrites it, and an unclean shutdown must not
   // resurrect a stale stack.
   Storage.remove(path.c_str());
+}
+
+void EpubReaderActivity::loadReadingPlaces() {
+  HalFile f;
+  if (!Storage.openFileForRead("ERS", epub->getCachePath() + "/places.bin", f)) return;
+  reading_places::Encoded file;
+  const int size = f.read(file.bytes, sizeof(file.bytes));
+  if (size <= 0) return;
+  file.size = static_cast<size_t>(size);
+  const auto places = reading_places::decode(file.bytes, file.size, epub->getSpineItemsCount());
+  if (!places) {
+    LOG_ERR("ERS", "Ignoring malformed places.bin");
+    return;  // savedReadingPlaces stays empty, so closing the book rewrites it
+  }
+  readingPlaces = *places;
+  savedReadingPlaces = file;
+}
+
+// Runs on the render task once a page is on screen.
+void EpubReaderActivity::updateReadingPlaces(const std::optional<reading_places::Position>& turnFrom) {
+  if (!currentPageVisibleOffset) return;
+  const reading_places::Position here{static_cast<uint16_t>(currentSpineIndex), *currentPageVisibleOffset,
+                                      static_cast<uint8_t>(bookPercentFor(chapterPosition()))};
+  if (readingPlaces.count == 0) {
+    readingPlaces.places[0] = here;  // the page the book opened on
+    readingPlaces.count = 1;
+  } else if (turnFrom) {
+    reading_places::recordForwardTurn(readingPlaces, *turnFrom, here);
+  }
+  returnPlace = reading_places::returnTarget(readingPlaces, here);
+  returnPlacePercent = returnPlace ? returnPlace->percent : -1;
+}
+
+// Called when the reader closes, which includes sleep and KOReader sync. The
+// lead place is stored even when it is the saved progress, so a position that
+// sync applies reads as a jump.
+void EpubReaderActivity::saveReadingPlaces() {
+  const auto encoded = reading_places::encode(readingPlaces);
+  if (encoded.size == 0 || (encoded.size == savedReadingPlaces.size &&
+                            std::equal(encoded.bytes, encoded.bytes + encoded.size, savedReadingPlaces.bytes))) {
+    return;
+  }
+  HalFile f;
+  if (!Storage.openFileForWrite("ERS", epub->getCachePath() + "/places.bin", f) ||
+      f.write(encoded.bytes, encoded.size) != encoded.size) {
+    LOG_ERR("ERS", "Failed to write places.bin");
+    return;
+  }
+  savedReadingPlaces = encoded;
 }
 
 void EpubReaderActivity::restoreSavedPosition() {
