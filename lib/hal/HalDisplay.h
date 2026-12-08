@@ -76,6 +76,8 @@ class HalDisplay {
   // applied by the display driver while sending it to the panel.
   void setInverted(bool inverted);
   bool isInverted() const;
+  // Next clean may flash while inverted, instead of the panel's dark clean.
+  void allowFlashingCleanOnce();
 
   // Power management
   void deepSleep();

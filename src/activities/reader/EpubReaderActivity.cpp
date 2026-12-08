@@ -2333,6 +2333,13 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
   renderStatusBar();
   const auto tBwRender = millis();
 
+  // Night mode: the clean on a chapter's first page is the full flashing clean,
+  // as in light mode. Other night cleans stay dark.
+  if (display.isInverted() && pagesUntilFullRefresh <= 1 && !manualRefreshPending && !pageHasImages &&
+      section->currentPage == 0) {
+    display.allowFlashingCleanOnce();
+  }
+
   if (absoluteImageGrayscale) {
     const auto baseMode = cleanImageBasePending ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH;
     if (!renderer.displayGrayscaleBase(HalDisplay::GrayscaleMode::Absolute, baseMode)) {
