@@ -78,6 +78,9 @@ class HalDisplay {
   bool isInverted() const;
   // Next clean may flash while inverted, instead of the panel's dark clean.
   void allowFlashingCleanOnce();
+  // Next HALF clean in normal polarity cleans in white without a flash, where
+  // the panel supports it (X4 Pro). Others keep their flashing clean.
+  void requestSolidCleanOnce();
 
   // Power management
   void deepSleep();

@@ -2333,11 +2333,12 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
   renderStatusBar();
   const auto tBwRender = millis();
 
-  // Night mode: the clean on a chapter's first page is the full flashing clean,
-  // as in light mode. Other night cleans stay dark.
-  if (display.isInverted() && pagesUntilFullRefresh <= 1 && !manualRefreshPending && !pageHasImages &&
-      section->currentPage == 0) {
-    display.allowFlashingCleanOnce();
+  // Text page cleans don't flash: night mode cleans dark, and light mode asks
+  // for the white clean. The refresh button keeps the flashing clean in both.
+  if (manualRefreshPending) {
+    if (display.isInverted()) display.allowFlashingCleanOnce();
+  } else if (!display.isInverted() && pagesUntilFullRefresh <= 1 && !pageHasImages) {
+    display.requestSolidCleanOnce();
   }
 
   if (absoluteImageGrayscale) {
