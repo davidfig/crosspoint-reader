@@ -504,6 +504,7 @@ bool Epub::load(const bool buildIfMissing, const bool skipLoadingCss) {
   LOG_DBG("EBP", "Loading ePub: %s", filepath.c_str());
 
   if (!openProtection()) return false;
+  adoptLegacyReadingState();
 
   // Initialize spine/TOC cache
   bookMetadataCache = makeUniqueNoThrow<BookMetadataCache>(cachePath);
@@ -793,6 +794,34 @@ void Epub::setupCacheDir() const {
   }
 
   Storage.mkdir(cachePath.c_str());
+}
+
+// Device build: the cache folder used to be epub_<path hash>. Upstream #4766
+// added the file's size and time to the name and ignores the old folder, so
+// every book lost its place on update. Move the reading state (position,
+// reading places, Back stack) from the old folder for the same path into the
+// new one, replacing what is there. Moving makes it happen once per book. The
+// rest of the old cache is left for Clear Reading Cache.
+void Epub::adoptLegacyReadingState() const {
+  const auto slash = cachePath.rfind('/');
+  if (slash == std::string::npos) return;
+  const std::string legacy =
+      cachePath.substr(0, slash) + "/epub_" + std::to_string(std::hash<std::string>{}(filepath));
+  if (legacy == cachePath || !Storage.exists(legacy.c_str())) return;
+  bool dirReady = Storage.exists(cachePath.c_str());
+  for (const char* name : {"progress.bin", "places.bin", "links.bin"}) {
+    const std::string from = legacy + "/" + name;
+    if (!Storage.exists(from.c_str())) continue;
+    if (!dirReady) dirReady = Storage.mkdir(cachePath.c_str());
+    if (!dirReady) return;
+    const std::string to = cachePath + "/" + name;
+    if (Storage.exists(to.c_str())) Storage.remove(to.c_str());
+    if (Storage.rename(from.c_str(), to.c_str())) {
+      LOG_INF("EBP", "Moved %s from the old cache folder", name);
+    } else {
+      LOG_ERR("EBP", "Could not move %s from the old cache folder", name);
+    }
+  }
 }
 
 const std::string& Epub::getCachePath() const { return cachePath; }
