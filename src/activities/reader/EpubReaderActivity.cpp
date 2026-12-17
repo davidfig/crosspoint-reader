@@ -78,6 +78,16 @@ bool xteinkClassPanel() {
   return gpio.isXteinkDevice() || BoardConfig::isX4Pro() || BoardConfig::isX4Classic() || BoardConfig::isEegoA4();
 }
 
+// An image page leaves gray charge that a fast page cannot clear (#2190). On X4 Pro/Classic UltraChip
+// panels, an anti-aliased text page after it runs the one-pass text waveform (a combined gray base) with
+// no held pixels, which drives every pixel, so that page needs no HALF clean.
+bool textPageClearsImageResidue(const GfxRenderer& renderer) {
+  const auto controller = display.getController();
+  return SETTINGS.textAntiAliasing && (BoardConfig::isX4Pro() || BoardConfig::isX4Classic()) &&
+         (controller == HalDisplay::Controller::UC8179 || controller == HalDisplay::Controller::UC8279) &&
+         renderer.grayscaleCapabilities(HalDisplay::GrayscaleMode::Overlay).base == HalDisplay::GrayscaleBase::Combined;
+}
+
 constexpr int PAGE_TURN_RATES[] = {1, 1, 3, 6, 12};
 constexpr float bookmarkProgressEpsilon = 0.0001f;
 constexpr int CLIP_SELECTION_PAGE_WINDOW = 3;
@@ -2336,6 +2346,12 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
   const bool pageHasImagesNeedingDecode = pageHasImages && page->hasImagesNeedingDecode();
   const bool manualRefreshPending = forcedRefreshPending;
   forcedRefreshPending = false;
+  // A text page after an image page resumes the cadence the image page interrupted.
+  const int cadenceAfterImage = std::exchange(cadenceAfterImagePage, 0);
+  if (cadenceAfterImage > 0 && pagesUntilFullRefresh == 1 && !pageHasImages && !manualRefreshPending &&
+      textPageClearsImageResidue(renderer)) {
+    pagesUntilFullRefresh = cadenceAfterImage;
+  }
   const bool cleanImageBasePending = manualRefreshPending || pagesUntilFullRefresh <= 1;
   const int pagesBeforeDisplay = pagesUntilFullRefresh;
   const bool needsTextGrayscale = SETTINGS.textAntiAliasing;
@@ -2355,6 +2371,12 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
   const bool combinedGrayscaleBase = tiledGrayscale && (!pageHasImages || BoardConfig::isEegoA4()) &&
                                      grayscale.base == HalDisplay::GrayscaleBase::Combined;
   const bool overlapRefresh = tiledGrayscale && grayscale.asyncBase && !pageHasImages;
+  // The next page cleans the image's gray charge. Remember where the regular cadence would be, for a
+  // text page that clears the charge without the clean.
+  auto forceCleanAfterImagePage = [&]() {
+    cadenceAfterImagePage = cleanImageBasePending ? SETTINGS.getRefreshFrequency() : pagesUntilFullRefresh - 1;
+    pagesUntilFullRefresh = 1;
+  };
   auto renderGrayscalePass = [&]() {
     // A4 gray planes replace the full page, including its clipping highlights.
     if (BoardConfig::isEegoA4()) drawClippingHighlights(*page, fontId, orientedMarginTop, orientedMarginLeft);
@@ -2396,13 +2418,13 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
       return;
     }
     LOG_DBG("ERS", "Image page: absolute grayscale waveform");
-    pagesUntilFullRefresh = 1;
+    forceCleanAfterImagePage();
   } else if (pageHasImages && !combinedGrayscaleBase) {
     // Image pages use one base refresh before the grayscale pass. FAST leaves
     // the panel receptive to the gray waveform; pending cleanup still honors
     // the scheduled/manual HALF refresh.
     renderer.displayBuffer(cleanImageBasePending ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH);
-    pagesUntilFullRefresh = 1;
+    forceCleanAfterImagePage();
   } else if (combinedGrayscaleBase) {
     // Stash the base without activating; displayGrayBuffer() below commits
     // base + grays as one waveform.
