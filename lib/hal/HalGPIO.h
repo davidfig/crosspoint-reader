@@ -138,6 +138,9 @@ class HalGPIO {
   void suppressTouchContact();
   unsigned long lastTouchHeldMs() const;
   bool wasSwipe(float& nxStart, float& nyStart, float& nxEnd, float& nyEnd) const;
+  // Single-contact release with its touch-down and last positions, whatever
+  // its distance or duration.
+  bool wasTouchRelease(float& nxStart, float& nyStart, float& nxEnd, float& nyEnd) const;
   bool wasTouchActivity() const;
 #ifdef CROSSPOINT_SERIAL_TEST_HOOKS
   // Serial test hook: touch down at normalized panel coordinates, held for

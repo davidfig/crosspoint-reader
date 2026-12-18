@@ -106,6 +106,9 @@ class MappedInputManager {
   // (which wasScreenTapped never reports). InputSnapshot builders forward it
   // off-target so FreeInkUI routing clears its pressed-element state.
   bool wasScreenTouchReleased() const;
+  // Single-contact release in logical coordinates: where the finger went down
+  // and where it lifted, whatever the distance or duration.
+  bool wasScreenTouchReleasedAt(int& startX, int& startY, int& endX, int& endY) const;
 
   // Combined touch interaction for a band of equal rows with caller-supplied
   // geometry — the shared hit-test for lists the theme helpers above do not

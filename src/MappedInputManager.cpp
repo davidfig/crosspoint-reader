@@ -319,6 +319,17 @@ bool MappedInputManager::isScreenTouchHeld(int& x, int& y) const {
 
 bool MappedInputManager::wasScreenTouchReleased() const { return gpio.wasTouchReleased(); }
 
+bool MappedInputManager::wasScreenTouchReleasedAt(int& startX, int& startY, int& endX, int& endY) const {
+  float nxs = 0.0f;
+  float nys = 0.0f;
+  float nxe = 0.0f;
+  float nye = 0.0f;
+  if (!gpio.wasTouchRelease(nxs, nys, nxe, nye)) return false;
+  renderer.tapToLogical(nxs, nys, startX, startY);
+  renderer.tapToLogical(nxe, nye, endX, endY);
+  return true;
+}
+
 MappedInputManager::RowTouch MappedInputManager::rowTouch(int& row, const int top, const int rowStep,
                                                           const int rowCount, const int xStart, const int xEnd,
                                                           const int rowHeight) const {

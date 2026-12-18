@@ -13,6 +13,7 @@
 #include "HapticFeedback.h"
 #include "MappedInputManager.h"
 #include "activities/ActivityManager.h"
+#include "activities/reader/DriftTap.h"
 
 namespace ReaderUtils {
 
@@ -109,7 +110,7 @@ inline TouchPageTurn detectTouchPageTurn(const GfxRenderer& renderer, const Mapp
 
   // A slow swipe never becomes a long-press chapter skip.
   const auto dir = input.wasSwipe();
-  if (dir != MappedInputManager::SwipeDir::None) {
+  if (dir == MappedInputManager::SwipeDir::Left || dir == MappedInputManager::SwipeDir::Right) {
     result.next = dir == (rtlBook ? MappedInputManager::SwipeDir::Right : MappedInputManager::SwipeDir::Left) &&
                   gestureAllowsSwipe(SETTINGS.pageTurnGesture);
     result.prev = dir == (rtlBook ? MappedInputManager::SwipeDir::Left : MappedInputManager::SwipeDir::Right) &&
@@ -125,8 +126,17 @@ inline TouchPageTurn detectTouchPageTurn(const GfxRenderer& renderer, const Mapp
 
   int x = 0;
   int y = 0;
+  bool drifted = false;
   if (!input.wasScreenTapped(x, y)) {
-    return result;
+    // Edge swipes (Home, reader menu, control center) keep their own meaning.
+    int endX = 0;
+    int endY = 0;
+    if (input.wasHomeGesture() || input.wasMenuGesture() || input.wasReaderMenuSwipeUp() ||
+        input.wasLightPanelGesture() || !input.wasScreenTouchReleasedAt(x, y, endX, endY) ||
+        !isDriftTap(endX - x, endY - y, gpio.lastTouchHeldMs())) {
+      return result;
+    }
+    drifted = true;
   }
 
   const int width = renderer.getScreenWidth();
@@ -145,7 +155,8 @@ inline TouchPageTurn detectTouchPageTurn(const GfxRenderer& renderer, const Mapp
   const bool nextZone = inverted ? x < (width * 2) / 3 : x >= width / 3;
   result.next = nextTaps && (!prevTaps || nextZone);
   result.prev = prevTaps && (!nextTaps || !nextZone);
-  result.heldMs = gpio.lastTouchHeldMs();
+  // A drifted press may outlast the hold that skips chapters; it is a tap.
+  result.heldMs = drifted ? 0 : gpio.lastTouchHeldMs();
   return result;
 }
 
