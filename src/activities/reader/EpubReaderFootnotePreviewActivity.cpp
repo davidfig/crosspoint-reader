@@ -16,6 +16,7 @@
 #include "HapticFeedback.h"
 #include "MappedInputManager.h"
 #include "components/UITheme.h"
+#include "components/themes/BaseTheme.h"
 #include "fontIds.h"
 #include "util/DictHtmlPages.h"
 
@@ -64,7 +65,7 @@ bool extractNote(const Epub& epub, const std::string& itemHref, const std::strin
 
 std::unique_ptr<EpubReaderFootnotePreviewActivity> EpubReaderFootnotePreviewActivity::tryCreate(
     GfxRenderer& renderer, MappedInputManager& mappedInput, const Epub& epub, Target target, std::unique_ptr<Page> page,
-    const int marginLeft, const int marginTop) {
+    const int marginLeft, const int marginTop, std::function<void()> drawStatusBar) {
   RenderLock lock;
   size_t itemSize = 0;
   if (renderer.hasFrameBuffer() && epub.getItemSize(target.itemHref, &itemSize) && itemSize >= LOADING_POPUP_BYTES) {
@@ -73,8 +74,8 @@ std::unique_ptr<EpubReaderFootnotePreviewActivity> EpubReaderFootnotePreviewActi
   std::string html;
   if (!extractNote(epub, target.itemHref, target.anchor, html)) return nullptr;
 
-  auto preview = makeUniqueNoThrow<EpubReaderFootnotePreviewActivity>(renderer, mappedInput, std::move(target),
-                                                                      std::move(page), marginLeft, marginTop);
+  auto preview = makeUniqueNoThrow<EpubReaderFootnotePreviewActivity>(
+      renderer, mappedInput, std::move(target), std::move(page), marginLeft, marginTop, std::move(drawStatusBar));
   if (!preview) {
     LOG_ERR("FNP", "OOM: EpubReaderFootnotePreviewActivity");
     return nullptr;
@@ -95,11 +96,16 @@ EpubReaderFootnotePreviewActivity::Box EpubReaderFootnotePreviewActivity::measur
   int left = 0;
   renderer.getOrientedViewableTRBL(&top, &right, &bottom, &left);
   // Button hints sit on the physical bottom edge: a side strip in landscape,
-  // the top in inverted portrait.
-  const int edgeLeft = std::max(left, clockwise ? metrics.sideButtonHintsWidth : 0);
-  const int edgeRight = std::max(right, counterClockwise ? metrics.sideButtonHintsWidth : 0);
+  // the top in inverted portrait. Touch boards draw no hints.
+  const bool hints = !BaseTheme::buttonHintsHidden();
+  const int sideHints = hints ? metrics.sideButtonHintsWidth : 0;
+  const int edgeLeft = std::max(left, clockwise ? sideHints : 0);
+  const int edgeRight = std::max(right, counterClockwise ? sideHints : 0);
   const int edgeTop = std::max(top, inverted ? metrics.buttonHintsHeight : 0);
-  const int edgeBottom = std::max(bottom, (clockwise || counterClockwise || inverted) ? 0 : metrics.buttonHintsHeight);
+  // The box stays above the reader's status bar, and above bottom hints.
+  const bool bottomHints = !(clockwise || counterClockwise || inverted) && metrics.buttonHintsHeight > 0;
+  const int edgeBottom = bottomHints ? std::max(bottom, metrics.buttonHintsHeight)
+                                     : bottom + (drawStatusBar ? UITheme::getReaderStatusBarHeight() : 0);
   const int screenWidth = renderer.getScreenWidth();
   const int screenHeight = renderer.getScreenHeight();
   const int inset = metrics.popupFrameThickness + BOX_PADDING;
@@ -212,6 +218,15 @@ void EpubReaderFootnotePreviewActivity::loop() {
 void EpubReaderFootnotePreviewActivity::drawContents() const {
   const int fontId = SETTINGS.getReaderFontId();
   if (page) page->render(renderer, fontId, marginLeft, marginTop);
+  if (drawStatusBar) {
+    drawStatusBar();
+    // Bottom button hints cover the status bar; clear it so it does not show
+    // between the buttons.
+    const int hintsHeight = UITheme::getInstance().getMetrics().buttonHintsHeight;
+    if (renderer.getOrientation() == GfxRenderer::Orientation::Portrait && hintsHeight > 0) {
+      renderer.fillRect(0, renderer.getScreenHeight() - hintsHeight, renderer.getScreenWidth(), hintsHeight, false);
+    }
+  }
 
   const int frame = UITheme::getInstance().getMetrics().popupFrameThickness;
   renderer.fillRect(box.x, box.y, box.width, box.height, true);
