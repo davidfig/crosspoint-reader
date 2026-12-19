@@ -59,8 +59,11 @@ bool ReaderActivity::screensOverBookSkipClean() {
 // Without the clean, a screen closed over the book leaves some ghosting, so it
 // counts as several page turns. At least 2 stay, so the clean lands on a page turn.
 void ReaderActivity::onScreenAboveClosed() {
+  // Device test 2026-12-19: off, to see whether SDK 95161b24 (clean text page
+  // after a reader-mode popup) is enough on its own. Set true to restore.
+  constexpr bool kCountClosedScreens = false;
   constexpr int kPagesPerScreen = 5;
-  if (!screensOverBookSkipClean()) return;
+  if (!kCountClosedScreens || !screensOverBookSkipClean()) return;
   if (pagesUntilFullRefresh > 2) pagesUntilFullRefresh = std::max(2, pagesUntilFullRefresh - kPagesPerScreen);
 }
 
