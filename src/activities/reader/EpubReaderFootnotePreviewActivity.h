@@ -2,6 +2,7 @@
 
 #include <Epub/Page.h>
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -29,16 +30,19 @@ class EpubReaderFootnotePreviewActivity final : public Activity {
   static std::unique_ptr<EpubReaderFootnotePreviewActivity> tryCreate(GfxRenderer& renderer,
                                                                       MappedInputManager& mappedInput, const Epub& epub,
                                                                       Target target, std::unique_ptr<Page> page,
-                                                                      int marginLeft, int marginTop);
+                                                                      int marginLeft, int marginTop,
+                                                                      std::function<void()> drawStatusBar);
 
   // Use tryCreate(): this leaves the note unread and the box unmeasured.
   EpubReaderFootnotePreviewActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, Target target,
-                                    std::unique_ptr<Page> page, int marginLeft, int marginTop)
+                                    std::unique_ptr<Page> page, int marginLeft, int marginTop,
+                                    std::function<void()> drawStatusBar)
       : Activity("EpubReaderFootnotePreview", renderer, mappedInput),
         target(std::move(target)),
         page(std::move(page)),
         marginLeft(marginLeft),
-        marginTop(marginTop) {}
+        marginTop(marginTop),
+        drawStatusBar(std::move(drawStatusBar)) {}
 
  private:
   struct Box {
@@ -67,6 +71,8 @@ class EpubReaderFootnotePreviewActivity final : public Activity {
   std::unique_ptr<Page> page;
   const int marginLeft;
   const int marginTop;
+  // Draws the reader's status bar and clock over the page; may be empty.
+  std::function<void()> drawStatusBar;
 
   std::vector<std::unique_ptr<Page>> notePages;
   int notePage = 0;

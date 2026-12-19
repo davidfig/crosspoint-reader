@@ -785,9 +785,9 @@ void EpubReaderActivity::openFootnotePreview(const std::string& href, const bool
   if (footnote != currentPageFootnotes.end()) target.label = footnote->number;
 
   // Redraw the page where renderBook drew it; the preview only opens from a page on screen.
-  auto preview =
-      EpubReaderFootnotePreviewActivity::tryCreate(renderer, mappedInput, *epub, std::move(target), std::move(page),
-                                                   currentPageLinkMarginLeft, currentPageLinkMarginTop);
+  auto preview = EpubReaderFootnotePreviewActivity::tryCreate(renderer, mappedInput, *epub, std::move(target),
+                                                              std::move(page), currentPageLinkMarginLeft,
+                                                              currentPageLinkMarginTop, [this] { renderStatusBar(); });
   if (!preview) {
     jumpNow();
     return;
