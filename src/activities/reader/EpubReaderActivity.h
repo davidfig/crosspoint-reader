@@ -41,6 +41,8 @@ class EpubReaderActivity final : public ReaderActivity {
   int cachedChapterTotalPageCount = 0;
   // Cadence an image page set aside when it made the next page a clean; 0 when none.
   int cadenceAfterImagePage = 0;
+  // A reader page is on the panel, so a text clean may skip the flash.
+  bool readerPageShown = false;
   std::optional<uint32_t> cachedVisibleTextOffset;
   std::optional<uint32_t> currentPageVisibleOffset;
   std::optional<uint32_t> pendingOffsetJump;

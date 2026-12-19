@@ -2451,11 +2451,14 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
 
   // Text page cleans don't flash: night mode cleans dark, and light mode asks
   // for the white clean. The refresh button keeps the flashing clean in both.
+  // The reader's first page keeps it too: the white clean cannot clear the
+  // sleep screen or Home's covers left on the panel.
   if (manualRefreshPending) {
     if (display.isInverted()) display.allowFlashingCleanOnce();
-  } else if (!display.isInverted() && pagesUntilFullRefresh <= 1 && !pageHasImages) {
+  } else if (!display.isInverted() && pagesUntilFullRefresh <= 1 && !pageHasImages && readerPageShown) {
     display.requestSolidCleanOnce();
   }
+  readerPageShown = true;
 
   if (absoluteImageGrayscale) {
     const auto baseMode = cleanImageBasePending ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH;
