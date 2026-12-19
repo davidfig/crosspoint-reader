@@ -784,12 +784,10 @@ void EpubReaderActivity::openFootnotePreview(const std::string& href, const bool
                                      [&href](const FootnoteEntry& entry) { return href == entry.href; });
   if (footnote != currentPageFootnotes.end()) target.label = footnote->number;
 
-  int orientedMarginTop, orientedMarginRight, orientedMarginBottom, orientedMarginLeft;
-  renderer.getOrientedViewableTRBL(&orientedMarginTop, &orientedMarginRight, &orientedMarginBottom,
-                                   &orientedMarginLeft);
-  auto preview = EpubReaderFootnotePreviewActivity::tryCreate(
-      renderer, mappedInput, *epub, std::move(target), std::move(page), orientedMarginLeft + SETTINGS.screenMargin,
-      orientedMarginTop + SETTINGS.screenMargin);
+  // Redraw the page where renderBook drew it; the preview only opens from a page on screen.
+  auto preview =
+      EpubReaderFootnotePreviewActivity::tryCreate(renderer, mappedInput, *epub, std::move(target), std::move(page),
+                                                   currentPageLinkMarginLeft, currentPageLinkMarginTop);
   if (!preview) {
     jumpNow();
     return;
