@@ -9,6 +9,7 @@
 #include <cstdlib>
 
 #include "CrossPointSettings.h"
+#include "TouchLog.h"
 #include "components/HeaderBackTapTarget.h"
 #include "components/UITheme.h"
 
@@ -17,6 +18,36 @@ namespace fui = freeink::ui;
 void MappedInputManager::update(const bool deferHomeButtonAction) const {
   remoteInput.reset();
   gpio.update();
+#ifdef CROSSPOINT_TOUCH_LOG
+  {
+    float dx = 0, dy = 0;
+    if (gpio.wasTouchDown(dx, dy)) {
+      int x = 0, y = 0;
+      renderer.tapToLogical(dx, dy, x, y);
+      char text[64];
+      snprintf(text, sizeof(text), "down %d,%d", x, y);
+      TouchLog::append(text);
+    }
+    if (gpio.wasTouchReleased()) {
+      float tx = 0, ty = 0, sxn = 0, syn = 0, exn = 0, eyn = 0, a = 0, b = 0, c = 0, d = 0;
+      const bool tap = gpio.wasTouchTap(tx, ty);
+      const bool swipe = gpio.wasSwipe(a, b, c, d);
+      const bool single = gpio.wasTouchRelease(sxn, syn, exn, eyn);
+      char text[160];
+      if (single) {
+        int sx = 0, sy = 0, ex = 0, ey = 0;
+        renderer.tapToLogical(sxn, syn, sx, sy);
+        renderer.tapToLogical(exn, eyn, ex, ey);
+        snprintf(text, sizeof(text), "up   %d,%d -> %d,%d (dx %d dy %d) held %lums tap=%d swipe=%d", sx, sy, ex, ey,
+                 ex - sx, ey - sy, gpio.lastTouchHeldMs(), tap, swipe);
+      } else {
+        snprintf(text, sizeof(text), "up   held %lums MULTI-CONTACT or suppressed tap=%d swipe=%d",
+                 gpio.lastTouchHeldMs(), tap, swipe);
+      }
+      TouchLog::append(text);
+    }
+  }
+#endif
   const bool powerHeld = gpio.isPressed(HalGPIO::BTN_POWER);
   const bool powerReleased = gpio.wasReleased(HalGPIO::BTN_POWER);
   const bool sharedConfirmRelease =

@@ -12,6 +12,7 @@
 
 #include "HapticFeedback.h"
 #include "MappedInputManager.h"
+#include "TouchLog.h"
 #include "activities/ActivityManager.h"
 #include "activities/reader/DriftTap.h"
 
@@ -115,6 +116,9 @@ inline TouchPageTurn detectTouchPageTurn(const GfxRenderer& renderer, const Mapp
                   gestureAllowsSwipe(SETTINGS.pageTurnGesture);
     result.prev = dir == (rtlBook ? MappedInputManager::SwipeDir::Left : MappedInputManager::SwipeDir::Right) &&
                   gestureAllowsSwipe(SETTINGS.previousPageGesture);
+#ifdef CROSSPOINT_TOUCH_LOG
+    TouchLog::append(result.next ? "  => next (swipe)" : (result.prev ? "  => prev (swipe)" : "  => swipe, no turn"));
+#endif
     return result;
   }
 
@@ -144,6 +148,9 @@ inline TouchPageTurn detectTouchPageTurn(const GfxRenderer& renderer, const Mapp
   // Reserve the centered reader-menu tap target when this view has a menu.
   if (reserveReaderMenuTap && SETTINGS.showReaderMenu == CrossPointSettings::READER_MENU_TAP && x >= width / 3 &&
       x < width - width / 3 && y >= height / 3 && y < height - height / 3) {
+#ifdef CROSSPOINT_TOUCH_LOG
+    TouchLog::append(drifted ? "  => center menu area (drift), no turn" : "  => center menu area");
+#endif
     return result;
   }
 
@@ -157,6 +164,10 @@ inline TouchPageTurn detectTouchPageTurn(const GfxRenderer& renderer, const Mapp
   result.prev = prevTaps && (!nextTaps || !nextZone);
   // A drifted press may outlast the hold that skips chapters; it is a tap.
   result.heldMs = drifted ? 0 : gpio.lastTouchHeldMs();
+#ifdef CROSSPOINT_TOUCH_LOG
+  TouchLog::append(result.next ? (drifted ? "  => next (drift)" : "  => next")
+                               : (result.prev ? (drifted ? "  => prev (drift)" : "  => prev") : "  => no turn"));
+#endif
   return result;
 }
 
