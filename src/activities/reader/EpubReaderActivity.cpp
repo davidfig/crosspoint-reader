@@ -1129,8 +1129,11 @@ void EpubReaderActivity::loop() {
     int touchX = 0;
     int touchY = 0;
     if (mappedInput.wasScreenTapped(touchX, touchY)) {
+      const bool tapHasOtherUse =
+          ReaderUtils::tapsTurnPages() || ReaderUtils::inTouchMenuTapZone(renderer, touchX, touchY);
+      const auto policy = EpubReaderUtils::readerLinkHitPolicy(gpio.lastTouchHeldMs(), tapHasOtherUse);
       const auto* link = EpubReaderUtils::linkAtPoint(currentPageLinks, touchX, touchY, currentPageLinkMarginLeft,
-                                                      currentPageLinkMarginTop);
+                                                      currentPageLinkMarginTop, policy);
       if (link) {
         haptic_feedback::touchAction();
         openFootnotePreview(link->href, false);

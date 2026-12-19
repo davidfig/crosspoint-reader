@@ -1,6 +1,7 @@
 #include "EpubReaderFootnoteSelectActivity.h"
 
 #include <GfxRenderer.h>
+#include <HalGPIO.h>
 #include <I18n.h>
 #include <Logging.h>
 
@@ -71,7 +72,9 @@ void EpubReaderFootnoteSelectActivity::loop() {
     int touchX = 0;
     int touchY = 0;
     if (mappedInput.wasScreenTapped(touchX, touchY)) {
-      const auto* link = EpubReaderUtils::linkAtPoint(page->links, touchX, touchY, marginLeft, marginTop);
+      // Taps don't turn pages here, so a near miss can reach further.
+      const auto policy = EpubReaderUtils::readerLinkHitPolicy(gpio.lastTouchHeldMs(), false);
+      const auto* link = EpubReaderUtils::linkAtPoint(page->links, touchX, touchY, marginLeft, marginTop, policy);
       if (link) {
         haptic_feedback::touchAction();
         performJump(link->href);

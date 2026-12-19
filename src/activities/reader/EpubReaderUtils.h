@@ -4,7 +4,6 @@
 #include <Epub/PageLink.h>
 #include <Logging.h>
 
-#include <algorithm>
 #include <optional>
 #include <vector>
 
@@ -43,18 +42,30 @@ inline bool saveProgress(const Epub& epub, int spineIndex, int pageNumber, int p
 }
 
 inline const PageLink* linkAtPoint(const std::vector<PageLink>& links, const int x, const int y, const int marginLeft,
-                                   const int marginTop) {
-  // Finger slop, plus a floor on the target width: a note marker is often a single superscript
-  // digit only a few pixels wide. The box is never grown vertically beyond its own line, so
-  // taps on the lines above and below still reach the page-turn zones.
-  constexpr int TOUCH_SLOP = 6;
-  constexpr int MIN_TOUCH_WIDTH = 28;
-  const int pageX = x - marginLeft;
-  const int pageY = y - marginTop;
-  const auto it = std::find_if(links.begin(), links.end(), [pageX, pageY](const PageLink& link) {
-    return link.contains(pageX, pageY, TOUCH_SLOP, MIN_TOUCH_WIDTH);
-  });
-  return it != links.end() ? &*it : nullptr;
+                                   const int marginTop, const LinkHitPolicy& policy) {
+  return findLinkNear(links, x - marginLeft, y - marginTop, policy);
+}
+
+// Reader link taps. A note marker is a single small digit, so a quick tap may
+// miss it by about a line. Where the tap would otherwise turn the page or open
+// the menu, the reach stays small and needs a single clear target. Held taps
+// (400 ms, below the 500 ms long press that starts a selection) get no reach.
+inline LinkHitPolicy readerLinkHitPolicy(const unsigned long heldMs, const bool tapHasOtherUse) {
+  constexpr unsigned long QUICK_TAP_MS = 400;
+  LinkHitPolicy policy;
+  policy.slop = 6;
+  policy.minWidth = 28;
+  if (heldMs >= QUICK_TAP_MS) return policy;
+  policy.narrowPercent = 150;
+  if (tapHasOtherUse) {
+    policy.reachXPercent = 40;
+    policy.reachYPercent = 25;
+    policy.singleTargetOnly = true;
+  } else {
+    policy.reachXPercent = 100;
+    policy.reachYPercent = 80;
+  }
+  return policy;
 }
 
 }  // namespace EpubReaderUtils

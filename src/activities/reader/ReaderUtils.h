@@ -33,6 +33,11 @@ inline bool gestureAllowsTap(const uint8_t gesture) {
          gesture == CrossPointSettings::INVERTED_TAP;
 }
 
+// A tap on the page turns it, in either direction.
+inline bool tapsTurnPages() {
+  return gestureAllowsTap(SETTINGS.pageTurnGesture) || gestureAllowsTap(SETTINGS.previousPageGesture);
+}
+
 inline bool isRtlBookLanguage(std::string_view tag) {
   if (tag.size() < 2 || (tag.size() > 2 && tag[2] != '-' && tag[2] != '_')) return false;
   const auto first = std::tolower(static_cast<unsigned char>(tag[0]));
@@ -171,25 +176,29 @@ inline TouchPageTurn detectTouchPageTurn(const GfxRenderer& renderer, const Mapp
   return result;
 }
 
-// Tap in the center third of the screen: the tap path into the reader menu on
-// every touch board. Reader pages reserve this rectangle for the menu,
-// so it stays free in tap mode. The Off/Swipe Up
-// alternatives are only surfaced on home-key boards (SettingsList), where the
-// menu stays reachable through the key's long-press function.
-// Touch off disables the tap like other page taps. The menu then needs Confirm
-// or a power-button shortcut; the control center can turn touch back on.
-inline bool isTouchMenuTap(const GfxRenderer& renderer, const MappedInputManager& input) {
-  if (!input.hasTouch()) return false;
-  if (!SETTINGS.touchReaderControls) return false;
+// The center third of the screen, reserved for the reader-menu tap when that
+// option is on, so it stays free in tap mode.
+inline bool inTouchMenuTapZone(const GfxRenderer& renderer, const int x, const int y) {
   if (SETTINGS.showReaderMenu != CrossPointSettings::READER_MENU_TAP) return false;
-  int x = 0;
-  int y = 0;
-  if (!input.wasScreenTapped(x, y)) return false;
   const int width = renderer.getScreenWidth();
   const int height = renderer.getScreenHeight();
   const int zoneWidth = width / 3;
   const int zoneHeight = height / 3;
   return x >= zoneWidth && x < width - zoneWidth && y >= zoneHeight && y < height - zoneHeight;
+}
+
+// Tap in the center third: the tap path into the reader menu on every touch
+// board. The Off/Swipe Up alternatives are only surfaced on home-key boards
+// (SettingsList), where the menu stays reachable through the key's long-press
+// function. Touch off disables the tap like other page taps. The menu then needs
+// Confirm or a power-button shortcut; the control center can turn touch back on.
+inline bool isTouchMenuTap(const GfxRenderer& renderer, const MappedInputManager& input) {
+  if (!input.hasTouch()) return false;
+  if (!SETTINGS.touchReaderControls) return false;
+  int x = 0;
+  int y = 0;
+  if (!input.wasScreenTapped(x, y)) return false;
+  return inTouchMenuTapZone(renderer, x, y);
 }
 
 // Reader menu opens on the menu edge-swipe or a center-third tap. Home-key
