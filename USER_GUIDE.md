@@ -691,7 +691,7 @@ On the **Xteink X3**, the gyroscope can be used to turn pages by tilting the dev
 
 ### Links and footnotes
 
-Internal EPUB links include chapter links, cross-references, and footnotes. Tap a link on a touchscreen device, or choose "Links and Footnotes" from the Reader Menu to select a link.
+Internal EPUB links include chapter links, cross-references, and footnotes. Tap a link on a touchscreen device, or choose "Links and Footnotes" from the Reader Menu to select a link. Note markers are small, so a quick tap close to one also opens it. When taps turn pages, the tap must land very close to the marker, so taps elsewhere still turn the page.
 
 When the link points to a note or another short passage, its text opens in a box at the bottom of the page, and you stay on the page you are reading. A long note fills more of the screen; use the page buttons (or tap the box) to read the rest. Press Back (or tap outside the box) to close it and return to where you were, or press Confirm to go to the note in the book. Links to chapters, headings, and places inside running text open directly.
 
