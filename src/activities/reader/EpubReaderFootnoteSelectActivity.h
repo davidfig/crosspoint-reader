@@ -11,9 +11,9 @@
 
 // Footnote reference selection overlaid on the current reader page. Each
 // reference gets a dotted background and outline without redrawing its text.
-// Direction buttons move between markers, Confirm jumps to that footnote,
-// Back returns to the reader. On touch boards, all links are highlighted and
-// tapping one jumps to it immediately.
+// Direction buttons move between markers, Confirm returns that footnote's
+// link, Back returns to the reader. On touch boards, all links are highlighted
+// and tapping one returns it immediately. The reader then previews or follows it.
 class EpubReaderFootnoteSelectActivity final : public Activity {
  public:
   explicit EpubReaderFootnoteSelectActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,

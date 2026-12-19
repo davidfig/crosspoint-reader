@@ -353,7 +353,7 @@ device. See the [Controls guide](docs/controls.md) for the menu hierarchy and X4
   - "Ignore" (default) - Require a long press to turn off the device
   - "Sleep" - A short press puts the device into sleep mode
   - "Page Turn" - A short press in reading mode turns to the next page; a long press turns the device off
-  - "Links and Footnotes" - A short press in reading mode opens link selection. If the page has only one link, it opens directly. After following a link, a short press returns to the previous location.
+  - "Links and Footnotes" - A short press in reading mode opens link selection. If the page has only one link, it opens directly. A note opens in a box on the page; a second short press goes to the note. After following a link, a short press returns to the previous location.
   - "Refresh" - A short press triggers a manual full-screen refresh, useful for clearing ghosting
 
 #### 3.6.4 System
@@ -694,7 +694,11 @@ On the **Xteink X3**, the gyroscope can be used to turn pages by tilting the dev
 
 ### Links and footnotes
 
-Internal EPUB links include chapter links, cross-references, and footnotes. Tap a link on a touchscreen device, or choose "Links and Footnotes" from the Reader Menu to select a link. Press Back to return to the previous location.
+Internal EPUB links include chapter links, cross-references, and footnotes. Tap a link on a touchscreen device, or choose "Links and Footnotes" from the Reader Menu to select a link.
+
+When the link points to a note or another short passage, its text opens in a box at the bottom of the page, and you stay on the page you are reading. A long note fills more of the screen; use the page buttons (or tap the box) to read the rest. Press Back (or tap outside the box) to close it and return to where you were, or press Confirm to go to the note in the book. Links to chapters, headings, and places inside running text open directly.
+
+After going to a link, press Back to return to the previous location.
 
 If the device sleeps or you close the book after following a link, the book reopens on the page you were viewing. Back still returns you to where you followed the link. The reader keeps the three most recent return positions.
 

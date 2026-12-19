@@ -39,6 +39,7 @@
 #include "EpubReaderBookmarksActivity.h"
 #include "EpubReaderChapterSelectionActivity.h"
 #include "EpubReaderClippingListActivity.h"
+#include "EpubReaderFootnotePreviewActivity.h"
 #include "EpubReaderFootnoteSelectActivity.h"
 #include "EpubReaderPercentSelectionActivity.h"
 #include "EpubReaderUtils.h"
@@ -777,7 +778,7 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
 void EpubReaderActivity::openFootnoteSelect(const bool reopenMenuOnCancel) {
   if (!section || currentPageFootnotes.empty()) return;
   if (currentPageFootnotes.size() == 1) {
-    navigateToHref(currentPageFootnotes[0].href, true);
+    openFootnotePreview(currentPageFootnotes[0].href, reopenMenuOnCancel);
     return;
   }
 
@@ -805,7 +806,55 @@ void EpubReaderActivity::openFootnoteSelect(const bool reopenMenuOnCancel) {
       return;
     }
     const auto& footnoteResult = std::get<FootnoteResult>(result.data);
-    navigateToHref(footnoteResult.href, true);
+    openFootnotePreview(footnoteResult.href, reopenMenuOnCancel);
+  });
+}
+
+void EpubReaderActivity::openFootnotePreview(const std::string& href, const bool reopenMenuOnCancel) {
+  const auto jumpNow = [this, &href] {
+    navigateToHref(href, true);
+    requestUpdate();
+  };
+  const size_t hashPos = href.find('#');
+  if (!epub || !section || hashPos == std::string::npos || hashPos + 1 >= href.size()) {
+    jumpNow();  // a link to a whole file is a chapter, not a note
+    return;
+  }
+  const int spineIndex = hashPos == 0 ? currentSpineIndex : epub->resolveHrefToSpineIndex(href);
+  auto page = spineIndex >= 0 ? section->loadPage(section->currentPage) : nullptr;
+  if (!page) {
+    jumpNow();
+    return;
+  }
+
+  EpubReaderFootnotePreviewActivity::Target target;
+  target.itemHref = epub->getSpineItem(spineIndex).href;
+  target.anchor = FsHelpers::decodeUriEscapes(href.substr(hashPos + 1));
+  target.jumpHref = href;
+  const auto footnote = std::find_if(currentPageFootnotes.begin(), currentPageFootnotes.end(),
+                                     [&href](const FootnoteEntry& entry) { return href == entry.href; });
+  if (footnote != currentPageFootnotes.end()) target.label = footnote->number;
+
+  int orientedMarginTop, orientedMarginRight, orientedMarginBottom, orientedMarginLeft;
+  renderer.getOrientedViewableTRBL(&orientedMarginTop, &orientedMarginRight, &orientedMarginBottom,
+                                   &orientedMarginLeft);
+  auto preview = EpubReaderFootnotePreviewActivity::tryCreate(
+      renderer, mappedInput, *epub, std::move(target), std::move(page), orientedMarginLeft + SETTINGS.screenMargin,
+      orientedMarginTop + SETTINGS.screenMargin);
+  if (!preview) {
+    jumpNow();
+    return;
+  }
+  startActivityForResult(std::move(preview), [this, reopenMenuOnCancel](const ActivityResult& result) {
+    if (result.isCancelled) {
+      if (reopenMenuOnCancel) {
+        openReaderMenu();
+      } else {
+        requestUpdate();
+      }
+      return;
+    }
+    navigateToHref(std::get<FootnoteResult>(result.data).href, true);
     requestUpdate();
   });
 }
@@ -1085,8 +1134,8 @@ void EpubReaderActivity::loop() {
       const auto* link = EpubReaderUtils::linkAtPoint(currentPageLinks, touchX, touchY, currentPageLinkMarginLeft,
                                                       currentPageLinkMarginTop);
       if (link) {
-        navigateToHref(link->href, true);
         haptic_feedback::touchAction();
+        openFootnotePreview(link->href, false);
         return;
       }
     }

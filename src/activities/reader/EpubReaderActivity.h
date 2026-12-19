@@ -237,6 +237,8 @@ class EpubReaderActivity final : public ReaderActivity {
   std::string moreRowValue(int row) const;
   void activateMoreRow(int row);
   void openFootnoteSelect(bool reopenMenuOnCancel);
+  // Shows the note in a popup; jumps instead when it cannot be shown.
+  void openFootnotePreview(const std::string& href, bool reopenMenuOnCancel);
   void openDictionaryWordSelect();
   // Selection to restore when returning from a dictionary lookup.
   ClipSelectionActivity::Selection pendingLookupSelection;
