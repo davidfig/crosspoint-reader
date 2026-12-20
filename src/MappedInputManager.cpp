@@ -285,8 +285,6 @@ constexpr unsigned long TOUCH_DOWN_SELECT_DELAY_MS = 90;
 constexpr unsigned long TOUCH_HELD_OVERRIDE_WINDOW_MS = 250;
 }  // namespace
 
-bool MappedInputManager::hasTouch() const { return gpio.hasTouch(); }
-
 void MappedInputManager::rememberTouchHeldTime() const {
   touchHeldOverrideValid = true;
   touchHeldOverrideMs = gpio.lastTouchHeldMs();
@@ -343,18 +341,32 @@ bool MappedInputManager::isScreenTouchHeld(int& x, int& y) const {
   // Live contact position while the finger is down (no tap-slop gate) — drag tracking.
   float nx = 0.0f;
   float ny = 0.0f;
+#if FREEINK_CAP_TOUCH && FREEINK_CAP_FRONTLIGHT
+  if (touchView != TouchView::Live) return false;
+#endif
   if (!gpio.isTouchHeldAt(nx, ny)) return false;
   renderer.tapToLogical(nx, ny, x, y);
   return true;
 }
 
-bool MappedInputManager::wasScreenTouchReleased() const { return gpio.wasTouchReleased(); }
+bool MappedInputManager::wasScreenTouchReleased() const {
+#if FREEINK_CAP_TOUCH && FREEINK_CAP_FRONTLIGHT
+  if (touchView != TouchView::Live) return touchView == TouchView::Released;
+#endif
+  return gpio.wasTouchReleased();
+}
+
+void MappedInputManager::suppressTouchContact() const { gpio.suppressTouchContact(); }
 
 bool MappedInputManager::wasScreenTouchReleasedAt(int& startX, int& startY, int& endX, int& endY) const {
   float nxs = 0.0f;
   float nys = 0.0f;
   float nxe = 0.0f;
   float nye = 0.0f;
+#if FREEINK_CAP_TOUCH && FREEINK_CAP_FRONTLIGHT
+  // A contact an edge light swipe took over is no page-turn tap.
+  if (touchView != TouchView::Live) return false;
+#endif
   if (!gpio.wasTouchRelease(nxs, nys, nxe, nye)) return false;
   renderer.tapToLogical(nxs, nys, startX, startY);
   renderer.tapToLogical(nxe, nye, endX, endY);
