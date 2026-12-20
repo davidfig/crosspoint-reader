@@ -899,6 +899,23 @@ void setup() {
 
   setupDisplayAndFonts(resume != BootResume::Splash);
 
+  // Image sleep screens are drawn in normal colours, and the night-mode dark
+  // clean cannot clear their grays, so the first paint after them flashes.
+  if (resume != BootResume::Silent && SETTINGS.screenInverted != 0) {
+    using Mode = CrossPointSettings::SLEEP_SCREEN_MODE;
+    switch (SETTINGS.sleepScreen) {
+      case Mode::CUSTOM:
+      case Mode::COVER:
+      case Mode::COVER_CUSTOM:
+      case Mode::TRANSPARENT_CUSTOM:
+      case Mode::COVER_TRANSPARENT:
+        display.allowFlashingCleanOnce();
+        break;
+      default:
+        break;
+    }
+  }
+
   switch (resume) {
     case BootResume::Silent:
       // Splash skipped: the routing block below picks the target activity; the
