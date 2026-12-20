@@ -2464,7 +2464,12 @@ void EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int or
   readerPageShown = true;
 
   if (absoluteImageGrayscale) {
-    const auto baseMode = cleanImageBasePending ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH;
+    // On UC8279 the absolute gray pass swings every pixel through black and
+    // white, which cleans as well as a HALF base would, so only the refresh
+    // button adds the HALF flash.
+    const bool halfBase = display.getController() == HalDisplay::Controller::UC8279 ? manualRefreshPending
+                                                                                      : cleanImageBasePending;
+    const auto baseMode = halfBase ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH;
     if (!renderer.displayGrayscaleBase(HalDisplay::GrayscaleMode::Absolute, baseMode)) {
       LOG_ERR("ERS", "Could not start absolute image page; displaying B/W");
       ReaderUtils::displayWithRefreshCycle(renderer, pagesUntilFullRefresh);
