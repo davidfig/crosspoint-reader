@@ -278,6 +278,44 @@ TEST(ContentOpfParserCover, GuideOnlyCoverHasAPathWithoutAResolvedImage) {
   EXPECT_EQ(parser.guideCoverPageHref, "OPS/cover.xhtml");
 }
 
+TEST(ContentOpfParserCover, FirstPageNamedCoverIsTheFallbackCoverPage) {
+  // Shaped like a Penguin EPUB 2 package that declares no cover.
+  const std::string xml = R"(<package><metadata/>
+    <manifest><item href="toma_cvi.jpg" id="coverimagestandard" media-type="image/jpeg"/>
+    <item href="toma_cover_r1.xhtml" id="cover" media-type="application/xhtml+xml"/>
+    <item href="toma_tp.xhtml" id="tp" media-type="application/xhtml+xml"/></manifest>
+    <spine toc="ncx"><itemref idref="cover"/><itemref idref="tp"/></spine></package>)";
+  Storage = {};
+  ContentOpfParser parser("/missing-cache", "OEBPS/", xml.size(), nullptr);
+  parse(parser, xml);
+  EXPECT_TRUE(parser.coverItemHref.empty());
+  EXPECT_TRUE(parser.guideCoverPageHref.empty());
+  EXPECT_EQ(parser.coverPageHref(), "OEBPS/toma_cover_r1.xhtml");
+}
+
+TEST(ContentOpfParserCover, CoverNamedPageLaterInTheSpineIsNotACover) {
+  const std::string xml = R"(<package><metadata/>
+    <manifest><item href="title.xhtml" id="tp" media-type="application/xhtml+xml"/>
+    <item href="about-the-cover.xhtml" id="about" media-type="application/xhtml+xml"/></manifest>
+    <spine><itemref idref="tp"/><itemref idref="about"/></spine></package>)";
+  Storage = {};
+  ContentOpfParser parser("/missing-cache", "OPS/", xml.size(), nullptr);
+  parse(parser, xml);
+  EXPECT_TRUE(parser.coverPageHref().empty());
+}
+
+TEST(ContentOpfParserCover, GuideCoverPageWinsOverTheFallback) {
+  const std::string xml = R"(<package><metadata/>
+    <manifest><item href="cover.xhtml" id="cover" media-type="application/xhtml+xml"/>
+    <item href="real-cover.xhtml" id="wrapper" media-type="application/xhtml+xml"/></manifest>
+    <spine><itemref idref="cover"/></spine>
+    <guide><reference type="cover" href="real-cover.xhtml"/></guide></package>)";
+  Storage = {};
+  ContentOpfParser parser("/missing-cache", "OPS/", xml.size(), nullptr);
+  parse(parser, xml);
+  EXPECT_EQ(parser.coverPageHref(), "OPS/real-cover.xhtml");
+}
+
 TEST(ContentOpfParserCover, ReadingParserStillOpensManifestCache) {
   const std::string xml = R"(<package><metadata/>
     <manifest><item id="cover" href="cover.png" media-type="image/png" properties="cover-image"/></manifest>

@@ -36,6 +36,11 @@ class ContentOpfParser final : public Print {
   bool metadataComplete = false;
   HalFile tempItemStore;
   std::string coverItemId;
+  // Fallback cover page: an XHTML item named "cover" that the spine opens with.
+  std::string coverPageCandidateId;
+  std::string coverPageCandidateHref;
+  std::string firstSpineIdref;
+  bool spineStarted = false;
   bool hasExplicitStartReference = false;
   // XML character data is allowed to arrive in several callbacks for one text
   // node (notably around character references). Keep whitespace and creator
@@ -96,6 +101,10 @@ class ContentOpfParser final : public Print {
   std::string guideCoverPageHref;  // Guide reference with type="cover" or "cover-page" (points to XHTML wrapper)
   std::string textReferenceHref;
   std::vector<std::string> cssFiles;  // CSS stylesheet paths
+
+  // The guide's cover page, else the book's first page when its manifest id or
+  // file name says "cover" (many EPUB 2 books declare no cover at all).
+  const std::string& coverPageHref() const;
 
   explicit ContentOpfParser(const std::string& cachePath, const std::string& baseContentPath, const size_t xmlSize,
                             BookMetadataCache* cache, const bool metadataOnly = false)

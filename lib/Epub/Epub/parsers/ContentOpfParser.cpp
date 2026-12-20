@@ -350,6 +350,17 @@ void XMLCALL ContentOpfParser::startElement(void* userData, const XML_Char* name
       }
     }
 
+    if (self->coverPageCandidateId.empty() && !itemId.empty() &&
+        (mediaType == "application/xhtml+xml" || mediaType == "text/html")) {
+      const auto slash = href.rfind('/');
+      const std::string fileName = slash == std::string::npos ? href : href.substr(slash + 1);
+      if (lowerAscii(itemId).find("cover") != std::string::npos ||
+          lowerAscii(fileName).find("cover") != std::string::npos) {
+        self->coverPageCandidateId = itemId;
+        self->coverPageCandidateHref = href;
+      }
+    }
+
     if (mediaType == MEDIA_TYPE_NCX) {
       if (self->tocNcxPath.empty()) {
         self->tocNcxPath = href;
@@ -380,6 +391,13 @@ void XMLCALL ContentOpfParser::startElement(void* userData, const XML_Char* name
       }
     }
     return;
+  }
+
+  if (self->state == IN_SPINE && !self->spineStarted && xmlLocalNameEquals(name, "itemref")) {
+    self->spineStarted = true;
+    for (int i = 0; atts[i]; i += 2) {
+      if (strcmp(atts[i], "idref") == 0) self->firstSpineIdref = atts[i + 1];
+    }
   }
 
   // NOTE: This relies on spine appearing after item manifest (which is pretty safe as it's part of the EPUB spec)
@@ -617,4 +635,11 @@ void XMLCALL ContentOpfParser::endElement(void* userData, const XML_Char* name) 
     self->state = START;
     return;
   }
+}
+
+const std::string& ContentOpfParser::coverPageHref() const {
+  if (guideCoverPageHref.empty() && !coverPageCandidateId.empty() && coverPageCandidateId == firstSpineIdref) {
+    return coverPageCandidateHref;
+  }
+  return guideCoverPageHref;
 }
