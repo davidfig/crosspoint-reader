@@ -22,6 +22,7 @@
 #include "activities/settings/SettingsActivity.h"
 #include "components/UITheme.h"
 #include "util/DictionaryRegistry.h"
+#include "util/ParagraphIndentMigration.h"
 #include "util/SlideSwitch.h"
 
 // Build the font family setting dynamically. When registry is non-null, SD card fonts
@@ -279,13 +280,6 @@ inline SettingInfo buildDoublePowerButtonSetting() {
       "doublePwrBtn", StrId::STR_CAT_CONTROLS);
 }
 
-inline std::vector<StrId> homeThemeValues() {
-  static constexpr StrId VALUES[] = {StrId::STR_THEME_CLASSIC, StrId::STR_THEME_LYRA, StrId::STR_THEME_LYRA_EXTENDED,
-                                     StrId::STR_THEME_ROUNDEDRAFF, StrId::STR_THEME_COVER_GRID};
-  const size_t count = UITheme::supportsCoverGrid() ? std::size(VALUES) : std::size(VALUES) - 1;
-  return {VALUES, VALUES + count};
-}
-
 using SettingVisitor = void (*)(void* context, SettingInfo& info);
 
 // Visits synchronously in list order. Borrowed references are valid only during
@@ -318,6 +312,9 @@ inline bool isHiddenOnDevice(const SettingInfo& s) {
       return !Frontlight.present();
     case StrId::STR_WARMTH:
       return !Frontlight.present() || !Frontlight.hasColorTemperature();
+    // Persisted on every button board, but only the X3/X4 renderer uses it.
+    case StrId::STR_SUNLIGHT_FADING_FIX:
+      return !CrossPointSettings::fadingFixSupported();
     case StrId::STR_NIGHT_MODE:
       return slideSwitchOwns(CrossPointSettings::SLIDE_SWITCH_NIGHT_MODE);
 #if FREEINK_CAP_TOUCH
@@ -345,8 +342,30 @@ inline bool isHiddenOnDevice(const SettingInfo& s) {
   }
 }
 
-// Replaces the font family and size entries with options built from the fonts
-// present; other entries are left unchanged.
+// Replaces dynamic reader entries with options built on demand; other entries are left unchanged.
+inline std::vector<std::string> paragraphIndentOptionLabels() {
+  std::vector<std::string> options;
+  options.reserve(7);
+  options.push_back(I18N.get(StrId::STR_BOOK_S_STYLE));
+  for (uint8_t spaces = 0; spaces <= 5; ++spaces) {
+    options.push_back(std::to_string(spaces));
+  }
+  return options;
+}
+
+inline SettingInfo buildParagraphIndentSetting() {
+  SettingInfo s;
+  s.nameId = StrId::STR_PARAGRAPH_INDENTATION;
+  s.type = SettingType::ENUM;
+  s.enumStringValues = paragraphIndentOptionLabels();
+  s.key = "paragraphIndentSpaces";
+  s.category = StrId::STR_CAT_READER;
+  s.inTextSettings = true;
+  s.valueGetter = []() -> uint8_t { return paragraphIndentToMenuIndex(SETTINGS.paragraphIndentSpaces); };
+  s.valueSetter = [](uint8_t idx) { SETTINGS.paragraphIndentSpaces = paragraphIndentFromMenuIndex(idx); };
+  return s;
+}
+
 inline void buildFontOptions(SettingInfo& s, const SdCardFontRegistry* registry) {
   if (s.nameId == StrId::STR_FONT_FAMILY && registry && registry->getFamilyCount() > 0) {
     s = buildFontFamilySetting(registry);
@@ -354,23 +373,29 @@ inline void buildFontOptions(SettingInfo& s, const SdCardFontRegistry* registry)
     // Unconditional: even with no SD fonts installed the sizes come from the
     // built-in family rather than a fixed Small/Medium/Large/XL enum.
     s = buildFontSizeSetting(registry);
+  } else if (s.nameId == StrId::STR_PARAGRAPH_INDENTATION) {
+    s = buildParagraphIndentSetting();
   }
 }
 
-// Visits the settings shown on this device in list order, one at a time, for
-// callers that need not hold the whole list in memory. Entries whose key
+// Hold on text > Look Up is shown only while the selected dictionary is installed. Only screens that list
+// settings check this: a save must keep the value even when the row is hidden.
+inline bool isHiddenWithoutDictionary(const SettingInfo& s, const std::vector<DictionaryEntry>& dictionaries) {
+  return s.valuePtr == &CrossPointSettings::longPressLookupAction &&
+         std::none_of(dictionaries.begin(), dictionaries.end(),
+                      [](const DictionaryEntry& d) { return d.name == SETTINGS.dictionaryName; });
+}
+
+// Visits the settings this device supports in list order, one at a time, for
+// callers that need not hold the whole list in memory. Callers that list them
+// also check isHiddenWithoutDictionary(). Entries whose key
 // wants(key) rejects are skipped before their options are built; wants gets
 // nullptr for entries without a key (actions). The visited entry is valid only
 // during the callback; move from it to keep it.
 template <typename Wants, typename Visit>
 void forEachSetting(const SdCardFontRegistry* registry, const std::vector<DictionaryEntry>* dictionaries, Wants wants,
                     Visit visit) {
-  const bool hasDictionaries = dictionaries && !dictionaries->empty();
-  // Hold on text > Look Up needs the selected dictionary installed.
-  const bool selectedDictionaryInstalled =
-      hasDictionaries && std::any_of(dictionaries->begin(), dictionaries->end(),
-                                     [](const DictionaryEntry& d) { return d.name == SETTINGS.dictionaryName; });
-  bool dictionaryPending = hasDictionaries;
+  bool dictionaryPending = dictionaries && !dictionaries->empty();
   const auto visitDictionary = [&] {
     dictionaryPending = false;
     if (!wants(DICTIONARY_SETTING_KEY)) return;
@@ -383,7 +408,6 @@ void forEachSetting(const SdCardFontRegistry* registry, const std::vector<Dictio
       if (!dictionaryPending) return;
       visitDictionary();
     }
-    if (s.valuePtr == &CrossPointSettings::longPressLookupAction && !selectedDictionaryInstalled) return;
     if (dictionaryPending && s.category == StrId::STR_CAT_CONTROLS) visitDictionary();
     if (!wants(s.key)) return;
     buildFontOptions(s, registry);

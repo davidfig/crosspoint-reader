@@ -24,20 +24,6 @@ constexpr unsigned long SKIP_HOLD_MS = 700;
 constexpr unsigned long BOOKMARK_HOLD_MS = 400;
 constexpr unsigned long BOOKMARK_MESSAGE_DURATION_MS = 2500;
 
-inline bool gestureAllowsSwipe(const uint8_t gesture) {
-  return gesture == CrossPointSettings::TAP_AND_SWIPE || gesture == CrossPointSettings::SWIPE_ONLY;
-}
-
-inline bool gestureAllowsTap(const uint8_t gesture) {
-  return gesture == CrossPointSettings::TAP_AND_SWIPE || gesture == CrossPointSettings::TAP_ONLY ||
-         gesture == CrossPointSettings::INVERTED_TAP;
-}
-
-// A tap on the page turns it, in either direction.
-inline bool tapsTurnPages() {
-  return gestureAllowsTap(SETTINGS.pageTurnGesture) || gestureAllowsTap(SETTINGS.previousPageGesture);
-}
-
 inline bool isRtlBookLanguage(std::string_view tag) {
   if (tag.size() < 2 || (tag.size() > 2 && tag[2] != '-' && tag[2] != '_')) return false;
   const auto first = std::tolower(static_cast<unsigned char>(tag[0]));
@@ -101,6 +87,29 @@ inline PageTurnResult detectPageTurn(const MappedInputManager& input) {
   return {prev, next, tiltPrev || tiltNext};
 }
 
+inline tap_zones::Action zoneActionAt(const GfxRenderer& renderer, const int x, const int y, const bool rtlBook) {
+  const int cell = tap_zones::hit(x, y, renderer.getScreenWidth(), renderer.getScreenHeight(), rtlBook);
+  return static_cast<tap_zones::Action>(SETTINGS.tapZones[cell]);
+}
+
+// Action of the tapped grid cell, or None when nothing was tapped. Touch off
+// disables every tap, so the menu then needs Confirm or a power-button
+// shortcut; the control center can turn touch back on. RTL books mirror the
+// grid.
+inline tap_zones::Action tappedZoneAction([[maybe_unused]] const GfxRenderer& renderer,
+                                          [[maybe_unused]] const MappedInputManager& input,
+                                          [[maybe_unused]] const bool rtlBook) {
+#if FREEINK_CAP_TOUCH
+  if (!SETTINGS.touchReaderControls || !input.hasTouch()) return tap_zones::Action::None;
+  int x = 0;
+  int y = 0;
+  if (!input.wasScreenTapped(x, y)) return tap_zones::Action::None;
+  return zoneActionAt(renderer, x, y, rtlBook);
+#else
+  return tap_zones::Action::None;
+#endif
+}
+
 struct TouchPageTurn {
   bool prev;
   bool next;
@@ -108,7 +117,7 @@ struct TouchPageTurn {
 };
 
 inline TouchPageTurn detectTouchPageTurn(const GfxRenderer& renderer, const MappedInputManager& input,
-                                         const bool rtlBook = false, const bool reserveReaderMenuTap = true) {
+                                         const bool rtlBook = false) {
   TouchPageTurn result{false, false, 0};
   if (!SETTINGS.touchReaderControls || !input.hasTouch()) {
     return result;
@@ -118,18 +127,12 @@ inline TouchPageTurn detectTouchPageTurn(const GfxRenderer& renderer, const Mapp
   const auto dir = input.wasSwipe();
   if (dir == MappedInputManager::SwipeDir::Left || dir == MappedInputManager::SwipeDir::Right) {
     result.next = dir == (rtlBook ? MappedInputManager::SwipeDir::Right : MappedInputManager::SwipeDir::Left) &&
-                  gestureAllowsSwipe(SETTINGS.pageTurnGesture);
+                  SETTINGS.nextPageSwipe;
     result.prev = dir == (rtlBook ? MappedInputManager::SwipeDir::Left : MappedInputManager::SwipeDir::Right) &&
-                  gestureAllowsSwipe(SETTINGS.previousPageGesture);
+                  SETTINGS.prevPageSwipe;
 #ifdef CROSSPOINT_TOUCH_LOG
     TouchLog::append(result.next ? "  => next (swipe)" : (result.prev ? "  => prev (swipe)" : "  => swipe, no turn"));
 #endif
-    return result;
-  }
-
-  const bool nextTaps = gestureAllowsTap(SETTINGS.pageTurnGesture);
-  const bool prevTaps = gestureAllowsTap(SETTINGS.previousPageGesture);
-  if (!nextTaps && !prevTaps) {
     return result;
   }
 
@@ -148,27 +151,12 @@ inline TouchPageTurn detectTouchPageTurn(const GfxRenderer& renderer, const Mapp
     drifted = true;
   }
 
-  const int width = renderer.getScreenWidth();
-  const int height = renderer.getScreenHeight();
-  // Reserve the centered reader-menu tap target when this view has a menu.
-  if (reserveReaderMenuTap && SETTINGS.showReaderMenu == CrossPointSettings::READER_MENU_TAP && x >= width / 3 &&
-      x < width - width / 3 && y >= height / 3 && y < height - height / 3) {
-#ifdef CROSSPOINT_TOUCH_LOG
-    TouchLog::append(drifted ? "  => center menu area (drift), no turn" : "  => center menu area");
-#endif
-    return result;
-  }
-
-  // Give the whole page to the sole tap-enabled direction. When both accept
-  // taps, split at the left third. RTL books and Inverted Tap each reverse
-  // the shared zones.
-  const bool inverted = (SETTINGS.pageTurnGesture == CrossPointSettings::INVERTED_TAP ||
-                         SETTINGS.previousPageGesture == CrossPointSettings::INVERTED_TAP) != rtlBook;
-  const bool nextZone = inverted ? x < (width * 2) / 3 : x >= width / 3;
-  result.next = nextTaps && (!prevTaps || nextZone);
-  result.prev = prevTaps && (!nextTaps || !nextZone);
+  // A drifted press only ever turns a page: the other zone actions need a clean tap.
+  const auto action = zoneActionAt(renderer, x, y, rtlBook);
+  result.next = action == tap_zones::Action::Next;
+  result.prev = action == tap_zones::Action::Prev;
   // A drifted press may outlast the hold that skips chapters; it is a tap.
-  result.heldMs = drifted ? 0 : gpio.lastTouchHeldMs();
+  if (result.next || result.prev) result.heldMs = drifted ? 0 : gpio.lastTouchHeldMs();
 #ifdef CROSSPOINT_TOUCH_LOG
   TouchLog::append(result.next ? (drifted ? "  => next (drift)" : "  => next")
                                : (result.prev ? (drifted ? "  => prev (drift)" : "  => prev") : "  => no turn"));
@@ -176,44 +164,24 @@ inline TouchPageTurn detectTouchPageTurn(const GfxRenderer& renderer, const Mapp
   return result;
 }
 
-// The center third of the screen, reserved for the reader-menu tap when that
-// option is on, so it stays free in tap mode.
-inline bool inTouchMenuTapZone(const GfxRenderer& renderer, const int x, const int y) {
-  if (SETTINGS.showReaderMenu != CrossPointSettings::READER_MENU_TAP) return false;
-  const int width = renderer.getScreenWidth();
-  const int height = renderer.getScreenHeight();
-  const int zoneWidth = width / 3;
-  const int zoneHeight = height / 3;
-  return x >= zoneWidth && x < width - zoneWidth && y >= zoneHeight && y < height - zoneHeight;
+// Tap on a tap-zone cell set to Reader Menu (the center cell by default), the
+// tap path into the reader menu on every touch board.
+inline bool isTouchMenuTap(const GfxRenderer& renderer, const MappedInputManager& input, const bool rtlBook = false) {
+  return tappedZoneAction(renderer, input, rtlBook) == tap_zones::Action::Menu;
 }
 
-// Tap in the center third: the tap path into the reader menu on every touch
-// board. The Off/Swipe Up alternatives are only surfaced on home-key boards
-// (SettingsList), where the menu stays reachable through the key's long-press
-// function. Touch off disables the tap like other page taps. The menu then needs
-// Confirm or a power-button shortcut; the control center can turn touch back on.
-inline bool isTouchMenuTap(const GfxRenderer& renderer, const MappedInputManager& input) {
-  if (!input.hasTouch()) return false;
-  if (!SETTINGS.touchReaderControls) return false;
-  int x = 0;
-  int y = 0;
-  if (!input.wasScreenTapped(x, y)) return false;
-  return inTouchMenuTapZone(renderer, x, y);
-}
-
-// Reader menu opens on the menu edge-swipe or a center-third tap. Home-key
+// Reader menu opens on the menu edge-swipe or a Reader Menu cell tap. Home-key
 // actions are configured separately from screen gestures.
 // ActivityManager takes the top-edge swipe for the control center first.
-// Swipe Up still opens the menu with touch off; the center tap does not.
-inline bool isTouchMenuGesture(const GfxRenderer& renderer, const MappedInputManager& input) {
+// Swipe Up still opens the menu with touch off; the tap does not.
+inline bool isTouchMenuGesture(const GfxRenderer& renderer, const MappedInputManager& input,
+                               const bool rtlBook = false) {
   if (!input.hasTouch()) return false;
   if (input.wasMenuGesture()) return true;
   // Bottom-edge up-swipe variant: only selectable on home-key boards, where
   // Home is the capacitive key and the bottom edge is otherwise unused.
-  if (SETTINGS.showReaderMenu == CrossPointSettings::READER_MENU_SWIPE_UP && input.wasReaderMenuSwipeUp()) {
-    return true;
-  }
-  return isTouchMenuTap(renderer, input);
+  if (SETTINGS.menuSwipeUp && input.wasReaderMenuSwipeUp()) return true;
+  return isTouchMenuTap(renderer, input, rtlBook);
 }
 
 // One helper, blocking or deferred: the async form starts the refresh and
