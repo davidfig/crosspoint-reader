@@ -286,7 +286,9 @@ TEST(ContentOpfParserCover, FirstPageNamedCoverIsTheFallbackCoverPage) {
     <item href="toma_tp.xhtml" id="tp" media-type="application/xhtml+xml"/></manifest>
     <spine toc="ncx"><itemref idref="cover"/><itemref idref="tp"/></spine></package>)";
   Storage = {};
-  ContentOpfParser parser("/missing-cache", "OEBPS/", xml.size(), nullptr);
+  const std::string cachePath = "/missing-cache";
+  const std::string basePath = "OEBPS/";
+  ContentOpfParser parser(cachePath, basePath, xml.size(), nullptr);
   parse(parser, xml);
   EXPECT_TRUE(parser.coverItemHref.empty());
   EXPECT_TRUE(parser.guideCoverPageHref.empty());
@@ -299,7 +301,9 @@ TEST(ContentOpfParserCover, CoverNamedPageLaterInTheSpineIsNotACover) {
     <item href="about-the-cover.xhtml" id="about" media-type="application/xhtml+xml"/></manifest>
     <spine><itemref idref="tp"/><itemref idref="about"/></spine></package>)";
   Storage = {};
-  ContentOpfParser parser("/missing-cache", "OPS/", xml.size(), nullptr);
+  const std::string cachePath = "/missing-cache";
+  const std::string basePath = "OPS/";
+  ContentOpfParser parser(cachePath, basePath, xml.size(), nullptr);
   parse(parser, xml);
   EXPECT_TRUE(parser.coverPageHref().empty());
 }
@@ -311,7 +315,9 @@ TEST(ContentOpfParserCover, GuideCoverPageWinsOverTheFallback) {
     <spine><itemref idref="cover"/></spine>
     <guide><reference type="cover" href="real-cover.xhtml"/></guide></package>)";
   Storage = {};
-  ContentOpfParser parser("/missing-cache", "OPS/", xml.size(), nullptr);
+  const std::string cachePath = "/missing-cache";
+  const std::string basePath = "OPS/";
+  ContentOpfParser parser(cachePath, basePath, xml.size(), nullptr);
   parse(parser, xml);
   EXPECT_EQ(parser.coverPageHref(), "OPS/real-cover.xhtml");
 }
